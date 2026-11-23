@@ -1,0 +1,62 @@
+{
+  "endpoint": "http://127.0.0.1:8001/v1/chat/completions",
+  "model": "qwen3-14b-nvfp4",
+  "project": "taskflow",
+  "note": "Прямой OpenAI API vLLM. TaskFlow /agent/chat не вызывался. Память исполнял harness через MCP user-devmem, аргументы инструмента не переписывались. Мышление выключено.",
+  "vllm_elapsed_s": {
+    "session1_tools": 1.666,
+    "session2_search": 0.39,
+    "session2_report": 0.894,
+    "sum": 2.95
+  },
+  "session1": {
+    "finish": "tool_calls",
+    "reasoning_tokens": 0,
+    "draft_acceptance_rate": 0.3879310344827586,
+    "mean_acceptance_length": 2.163793103448276,
+    "num_accepted_draft_tokens": 135,
+    "num_draft_tokens": 348,
+    "tool_calls": [
+      {
+        "name": "memory_save",
+        "arguments": {
+          "project": "taskflow",
+          "kind": "fact",
+          "content": "Замеры этапа 4а, один корпус, seed 42, 500000 заказов и 5000 товаров. Операции: фильтр paid, join, revenue, groupby category и groupby region+channel. Сводка совпала: paid_rows 310382, top_category saas, top_revenue 1324357341.72. cudf 26.10.02, прокси cudf.pandas был включён. Объёмы больше 500000 строк не измерялись."
+        },
+        "executed": "saved id=298"
+      },
+      {
+        "name": "task_create",
+        "arguments": {
+          "project": "taskflow",
+          "title": "Анализ замеров этапа 4а",
+          "plan": "Изучить замеры этапа 4а, провести анализ производительности и результатов обработки данных, а также проверить корректность сводки."
+        },
+        "executed": "task id=11 status=open"
+      }
+    ]
+  },
+  "session2": {
+    "search_finish": "tool_calls",
+    "search_call": {
+      "name": "memory_search",
+      "arguments": {"query": "замеры этапа 4а", "project": "taskflow", "k": 5}
+    },
+    "search_top_id": 298,
+    "search_acceptance_rate": 0.2222222222222222,
+    "search_mean_acceptance_length": 1.6666666666666665,
+    "report_finish": "stop",
+    "report_acceptance_rate": 0.6559139784946236,
+    "report_mean_acceptance_length": 2.967741935483871,
+    "report_contains_entry_298": true,
+    "report_invents_timings": false,
+    "report": "Найдена запись о замерах этапа 4а: ID 298, дата 2026-11-23. Текст записи повторен дословно, включая paid_rows 310382, top_category saas, top_revenue 1324357341.72 и фразу, что объёмы больше 500000 строк не измерялись."
+  },
+  "harness_notes": [
+    "memory_start_session с task_title создал задачу id=10 до первого вызова модели.",
+    "Первый вызов memory_start_session оборвался: terminating connection due to administrator command. Повтор прошёл.",
+    "Бриф новой сессии показал задачи 11 и 10 и старые уроки. Факт id=298 в бриф не попал, его нашёл memory_search.",
+    "В tool-ответ модели ушёл полный текст id=298. Четыре чужие записи поиска были подписаны коротко, без тел уроков."
+  ]
+}

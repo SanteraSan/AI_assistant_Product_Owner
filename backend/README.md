@@ -453,6 +453,8 @@ python -m scripts.run_rag_evaluation --models gemma3:12b --limit-scenarios 1 --t
 
 2026-11-23, этап 3: тот же шлюз. Если vLLM отдаёт `metrics.speculative_decoding`, в `ollama_metrics` добавляются целые `spec_*` (доля принятия и средняя длина, умноженные на 1000). N-gram прогнан 16×3. EAGLE-3 и draft `Qwen3-0.6B` сервер не подняли. Журнал: запись от 2026-11-23 про этап 3. Сырьё: `research/qwen3_14b_nvfp4_ngram_2026-11-23.jsonl`.
 
+2026-11-24, этап 4: cuDF в отдельном venv, не в `backend/.venv`. На 500 тысячах строк pandas быстрее cuDF и на свободной GPU, и рядом с N-gram. Рядом с сервером RMM не отказал, свободно оставалось около 2 ГиБ. Цикл памяти шёл в OpenAI API `:8001` и MCP devmem, не в `/agent/chat`. Журнал: запись от 2026-11-24 про этап 4. Сырьё: `research/cudf_bench_*_2026-11-23.json`, `research/stage4b_devmem_ngram_2026-11-24.json`.
+
 Полный прогон по нескольким моделям:
 
 ```bash

@@ -1,0 +1,22 @@
+{
+  "label": "pandas_cpu_with_vllm_up",
+  "mode": "pandas",
+  "orders": 500000,
+  "products": 5000,
+  "seed": 42,
+  "build_s": 0.0554,
+  "compute_s": 0.0799,
+  "total_s": 0.1353,
+  "rss_mib": 213.5,
+  "summary": {
+    "paid_rows": 310382,
+    "joined_rows": 310382,
+    "categories": 5,
+    "region_channel_rows": 12,
+    "top_category": "saas",
+    "top_revenue": 1324357341.72086
+  },
+  "pandas_module": "/home/santera/Projects/backend/.venv/lib/python3.14/site-packages/pandas/__init__.py",
+  "cudf_module": null,
+  "pid": 349207
+}
