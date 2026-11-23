@@ -1097,6 +1097,10 @@ Eager, окно 16320, `--enforce-eager`: run id `94c94a10-2d63-46c5-b790-0bc0e1
 
 Устойчивый fail обоих плеч — `image_digest_ingestion`, пустой retrieval. Маркеры не ослаблялись. Как читать числа — запись журнала от 2026-11-23 про плечи eager и узкие CUDA-графы.
 
+## vLLM Qwen3-14B-NVFP4 stage 3, N-gram, 2026-11-23
+
+EAGLE-3 и draft `Qwen3-0.6B` на eager не собрали KV: после прогрева 0 блоков кэша, прогона 16×3 нет. N-gram (`num_speculative_tokens=3`, окно поиска 1–3) на eager, окно модели 8192, доля 0.85. Три прогона: `4689476c-d0e4-4c0c-a8c4-f3d42d42ff36` (14/16), `3b849794-e795-4ecd-9bf1-1329668b9307` (13/16), `50780378-ae0f-4f0d-94ff-5d406a371b53` (14/16). Среднее TPOT 8.46 мс, 128.6 tok/s, принятие черновика 22%, средняя длина 1.70. JSONL: `research/qwen3_14b_nvfp4_ngram_2026-11-23.jsonl`. Устойчивые fail — `image_digest_ingestion` и `pdf_mentions_notifications`. Как читать — запись журнала от 2026-11-23 про этап 3.
+
 ## Open TODOs
 
 - Улучшить отображение sanitized titles: сейчас prompt title может заменяться на `Источник без числовых метрик`; лучше скрывать title из prompt metadata или хранить отдельное `prompt_title`.

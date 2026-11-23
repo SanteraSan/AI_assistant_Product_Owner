@@ -81,6 +81,16 @@ def test_stream_fold_uses_first_content_token_as_ttft() -> None:
             "model": "qwen3-14b-nvfp4",
             "choices": [],
             "usage": {"prompt_tokens": 10, "completion_tokens": 4},
+            "metrics": {
+                "speculative_decoding": {
+                    "mean_acceptance_length": 2.5,
+                    "draft_acceptance_rate": 0.5,
+                    "num_accepted_draft_tokens": 6,
+                    "num_draft_tokens": 12,
+                    "num_spec_steps": 4,
+                    "num_spec_tokens": 3,
+                }
+            },
         },
     )
     metrics = stream_state_to_ollama_metrics(state, t0=500_000_000)
@@ -89,6 +99,10 @@ def test_stream_fold_uses_first_content_token_as_ttft() -> None:
     assert metrics["eval_duration"] == 2_000_000_000
     assert metrics["prompt_eval_count"] == 10
     assert metrics["eval_count"] == 4
+    assert metrics["spec_mean_acceptance_length_milli"] == 2500
+    assert metrics["spec_draft_acceptance_rate_milli"] == 500
+    assert metrics["spec_num_accepted_draft_tokens"] == 6
+    assert metrics["spec_num_draft_tokens"] == 12
     assert state["t_first"] == 2_000_000_000
 
 

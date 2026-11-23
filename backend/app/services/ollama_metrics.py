@@ -16,6 +16,12 @@ _TIMING_KEYS = (
     "eval_count",
     "eval_duration",
     "total_duration",
+    "spec_num_accepted_draft_tokens",
+    "spec_num_draft_tokens",
+    "spec_num_spec_steps",
+    "spec_num_spec_tokens",
+    "spec_mean_acceptance_length_milli",
+    "spec_draft_acceptance_rate_milli",
 )
 
 _NS_PER_MS = 1_000_000

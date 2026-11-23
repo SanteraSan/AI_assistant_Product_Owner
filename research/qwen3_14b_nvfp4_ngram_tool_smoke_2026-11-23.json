@@ -1,0 +1,40 @@
+{
+  "server": "ngram",
+  "endpoint": "http://127.0.0.1:8001/v1/chat/completions",
+  "note": "direct vLLM, TaskFlow does not execute the calls",
+  "results": [
+    {
+      "id": "list_buckets",
+      "finish": "tool_calls",
+      "tool_calls": [
+        {
+          "name": "list_buckets",
+          "arguments": "{}"
+        }
+      ],
+      "content": ""
+    },
+    {
+      "id": "rag_search",
+      "finish": "tool_calls",
+      "tool_calls": [
+        {
+          "name": "rag_search",
+          "arguments": "{\"query\": \"Slack\", \"top_k\": 5}"
+        }
+      ],
+      "content": ""
+    },
+    {
+      "id": "get_document_status",
+      "finish": "tool_calls",
+      "tool_calls": [
+        {
+          "name": "get_document_status",
+          "arguments": "{\"file_name\": \"tablet.png\"}"
+        }
+      ],
+      "content": ""
+    }
+  ]
+}

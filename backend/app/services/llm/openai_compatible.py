@@ -343,6 +343,11 @@ def apply_chat_stream_event(state: dict[str, Any], *, now_ns: int, event: dict[s
             state["prompt_tokens"] = prompt_tokens
         if completion_tokens is not None:
             state["completion_tokens"] = completion_tokens
+    metrics_block = event.get("metrics")
+    if isinstance(metrics_block, dict):
+        speculative = metrics_block.get("speculative_decoding")
+        if isinstance(speculative, dict):
+            state["speculative_decoding"] = speculative
     choices = event.get("choices")
     if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
         return
@@ -382,6 +387,21 @@ def stream_state_to_ollama_metrics(state: dict[str, Any], *, t0: int) -> dict[st
         metrics["prompt_eval_count"] = prompt_tokens
     if isinstance(completion_tokens, int):
         metrics["eval_count"] = completion_tokens
+    speculative = state.get("speculative_decoding")
+    if isinstance(speculative, dict):
+        for key in (
+            "num_accepted_draft_tokens",
+            "num_draft_tokens",
+            "num_spec_steps",
+            "num_spec_tokens",
+        ):
+            value = speculative.get(key)
+            if isinstance(value, int):
+                metrics[f"spec_{key}"] = value
+        for key in ("mean_acceptance_length", "draft_acceptance_rate"):
+            value = speculative.get(key)
+            if isinstance(value, (int, float)):
+                metrics[f"spec_{key}_milli"] = int(round(float(value) * 1000))
     return metrics
 
 
