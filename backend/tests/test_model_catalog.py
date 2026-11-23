@@ -14,6 +14,13 @@ def test_normalize_approach_maps_openapi_alias() -> None:
     assert normalize_approach("local_only") == "local_only"
 
 
+def test_vllm_model_stays_local_and_does_not_replace_ollama() -> None:
+    catalog = ModelCatalog(vllm_models=("qwen3-14b-nvfp4",))
+    assert catalog.resolve_provider(model="qwen3-14b-nvfp4", approach="local_only") == "vllm"
+    assert catalog.resolve_provider(model="qwen3-14b-nvfp4", approach="hybrid") == "vllm"
+    assert catalog.resolve_provider(model="qwen3.8:latest", approach="local_only") == "ollama"
+
+
 def test_local_only_rejects_gemini_id() -> None:
     catalog = ModelCatalog(gemini_configured=True)
     with pytest.raises(ProviderError) as exc:

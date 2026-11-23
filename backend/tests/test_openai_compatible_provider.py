@@ -4,7 +4,11 @@ import httpx
 import pytest
 
 from app.core.errors import ErrorType, ProviderError
-from app.services.llm.openai_compatible import OpenAICompatibleProvider
+from app.services.llm.openai_compatible import (
+    OpenAICompatibleProvider,
+    apply_chat_stream_event,
+    stream_state_to_ollama_metrics,
+)
 
 
 def _completion(
@@ -43,6 +47,49 @@ def _provider(handler, *, provider_name: str = "gemini") -> OpenAICompatibleProv
 
 def _run(coro):
     return asyncio.run(coro)
+
+
+def test_stream_fold_uses_first_content_token_as_ttft() -> None:
+    state: dict[str, object] = {
+        "text": "",
+        "t_first": None,
+        "t_last": None,
+        "prompt_tokens": None,
+        "completion_tokens": None,
+        "finish_reason": None,
+        "reported_model": None,
+    }
+    apply_chat_stream_event(
+        state,
+        now_ns=1_500_000_000,
+        event={"choices": [{"delta": {"reasoning": "think"}, "finish_reason": None}]},
+    )
+    apply_chat_stream_event(
+        state,
+        now_ns=2_000_000_000,
+        event={"choices": [{"delta": {"content": "ok"}, "finish_reason": None}]},
+    )
+    apply_chat_stream_event(
+        state,
+        now_ns=4_000_000_000,
+        event={"choices": [{"delta": {"content": "!"}, "finish_reason": "stop"}]},
+    )
+    apply_chat_stream_event(
+        state,
+        now_ns=4_100_000_000,
+        event={
+            "model": "qwen3-14b-nvfp4",
+            "choices": [],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 4},
+        },
+    )
+    metrics = stream_state_to_ollama_metrics(state, t0=500_000_000)
+    assert state["text"] == "ok!"
+    assert metrics["prompt_eval_duration"] == 1_500_000_000
+    assert metrics["eval_duration"] == 2_000_000_000
+    assert metrics["prompt_eval_count"] == 10
+    assert metrics["eval_count"] == 4
+    assert state["t_first"] == 2_000_000_000
 
 
 def test_parses_usage_and_reported_model() -> None:

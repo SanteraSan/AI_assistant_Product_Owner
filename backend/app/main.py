@@ -99,6 +99,7 @@ ollama_client = OllamaClient(
     base_url=settings.ollama_base_url,
     timeout_seconds=settings.request_timeout_seconds,
     load_guard=ollama_load_guard,
+    embed_num_gpu=settings.embedding_num_gpu,
 )
 model_gateway = build_model_gateway(settings=settings, ollama_client=ollama_client)
 qdrant_store = QdrantStore(

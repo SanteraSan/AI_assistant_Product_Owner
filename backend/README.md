@@ -449,6 +449,8 @@ python -m scripts.run_rag_evaluation --models gemma3:12b --limit-scenarios 1 --t
 
 2026-11-23, этап 1 бейзлайна Ollama: 16 document-only сценариев × 3 на `qwen3.8:latest`, `--timeout-seconds 240`, `--approach local_only`. Скрипт не стримит. TTFT — это `prompt_eval_duration` ответа Ollama (наносекунды, в JSONL уже миллисекунды). Флаг `--jsonl` только дописывает эти поля и не меняет `quality_flags`. Журнал: `research/LESSONS_LEARNED.md`, запись от 2026-11-23. Сырьё: `research/qwen38_document_only_baseline_2026-11-23.jsonl`.
 
+2026-11-23, этап 2 vLLM: те же 16×3 на `qwen3-14b-nvfp4`, только если в окружении задан `VLLM_BASE_URL`. Пустой URL оставляет Ollama. Для vLLM скрипт помечает TTFT как `time_to_first_content_token`: шлюз стримит ответ и кладёт время до первого токена `content` в те же поля `ollama_metrics`. Мышление гасится `chat_template_kwargs.enable_thinking=false`. `EMBEDDING_NUM_GPU=0` уводит эмбеддинги на CPU, когда GPU занята сервером vLLM. Журнал: записи от 2026-11-23 про пять стартов и про плечи eager / узкие CUDA-графы. Сырьё: `research/qwen3_14b_nvfp4_eager_2026-11-23.jsonl`, `research/qwen3_14b_nvfp4_graphs_2026-11-23.jsonl`.
+
 Полный прогон по нескольким моделям:
 
 ```bash

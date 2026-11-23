@@ -860,6 +860,7 @@ def build_eval_jsonl_record(
     error: str | None,
     ollama_metrics: dict[str, Any] | None,
     skipped: bool = False,
+    ttft_definition: str = "prompt_eval_duration",
 ) -> dict[str, Any]:
     """Persist Ollama timings next to the existing quality flags.
 
@@ -888,7 +889,7 @@ def build_eval_jsonl_record(
         "ttft_ms": rates["ttft_ms"],
         "tpot_ms": rates["tpot_ms"],
         "tokens_per_second": rates["tokens_per_second"],
-        "ttft_definition": "prompt_eval_duration",
+        "ttft_definition": ttft_definition,
     }
 
 
@@ -998,6 +999,11 @@ async def main() -> None:
                             quality_flags=quality_flags,
                             error=None,
                             ollama_metrics=data.get("ollama_metrics"),
+                            ttft_definition=(
+                                "time_to_first_content_token"
+                                if data.get("provider") == "vllm"
+                                else "prompt_eval_duration"
+                            ),
                         )
                         if jsonl_path is not None:
                             append_eval_jsonl(jsonl_path, record)

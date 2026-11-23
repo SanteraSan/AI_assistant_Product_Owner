@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from typing import Any
 
 import httpx
@@ -60,6 +61,8 @@ class OpenAICompatibleProvider:
         prompt: str,
         temperature: float | None = None,
         top_p: float | None = None,
+        disable_thinking: bool = False,
+        capture_token_timing: bool = False,
     ) -> GenerationResult:
         payload: dict[str, Any] = {
             "model": model,
@@ -70,6 +73,12 @@ class OpenAICompatibleProvider:
             payload["temperature"] = temperature
         if top_p is not None:
             payload["top_p"] = top_p
+        if disable_thinking:
+            payload["chat_template_kwargs"] = {"enable_thinking": False}
+        if capture_token_timing:
+            payload["stream"] = True
+            payload["stream_options"] = {"include_usage": True}
+            return await self._stream_completion(model=model, payload=payload)
 
         response = await self._post_with_retry(payload)
         return self._parse_completion(model=model, payload=response)
@@ -219,12 +228,161 @@ class OpenAICompatibleProvider:
             ),
         )
 
+    async def _stream_completion(self, *, model: str, payload: dict[str, Any]) -> GenerationResult:
+        import time
+
+        t0 = time.perf_counter_ns()
+        state: dict[str, Any] = {
+            "text": "",
+            "t_first": None,
+            "t_last": None,
+            "prompt_tokens": None,
+            "completion_tokens": None,
+            "finish_reason": None,
+            "reported_model": None,
+        }
+        try:
+            async with self._http_client.stream(
+                "POST",
+                f"{self._base_url}/chat/completions",
+                json=payload,
+                headers={
+                    "Authorization": f"Bearer {self._api_key}",
+                    "Content-Type": "application/json",
+                    **self._extra_headers,
+                },
+            ) as response:
+                if response.status_code >= 400:
+                    body = await response.aread()
+                    raise self._error_from_response(
+                        httpx.Response(response.status_code, content=body)
+                    )
+                async for line in response.aiter_lines():
+                    event = _sse_data(line)
+                    if event is None:
+                        continue
+                    apply_chat_stream_event(state, now_ns=time.perf_counter_ns(), event=event)
+        except ProviderError:
+            raise
+        except httpx.TimeoutException as exc:
+            raise ProviderError(
+                ErrorType.EXTERNAL_PROVIDER_UNAVAILABLE,
+                f"{self._provider_name} timed out.",
+                status_code=503,
+            ) from exc
+        except httpx.ConnectError as exc:
+            raise ProviderError(
+                ErrorType.EXTERNAL_PROVIDER_UNAVAILABLE,
+                f"{self._provider_name} is not reachable.",
+                status_code=503,
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise ProviderError(
+                ErrorType.EXTERNAL_PROVIDER_UNAVAILABLE,
+                redact_secrets(str(exc)),
+                status_code=502,
+            ) from exc
+
+        metrics = stream_state_to_ollama_metrics(state, t0=t0)
+        prompt_tokens = state["prompt_tokens"]
+        completion_tokens = state["completion_tokens"]
+        reported = state["reported_model"] or model
+        finish_reason = normalize_finish_reason(
+            str(state["finish_reason"] or "") or None
+        )
+        return GenerationResult(
+            response=str(state["text"]),
+            model=model,
+            provider=self._provider_name,
+            provider_response_model_id=str(reported) if reported else None,
+            prompt_tokens=prompt_tokens if isinstance(prompt_tokens, int) else None,
+            completion_tokens=completion_tokens if isinstance(completion_tokens, int) else None,
+            cost_estimated=not isinstance(prompt_tokens, int) and not isinstance(completion_tokens, int),
+            finish_reason=finish_reason,
+            estimated_cost_usd=estimate_cost_usd(
+                provider=self._provider_name,
+                model=model,
+                prompt_tokens=prompt_tokens if isinstance(prompt_tokens, int) else None,
+                completion_tokens=completion_tokens if isinstance(completion_tokens, int) else None,
+            ),
+            ollama_metrics=metrics or None,
+        )
+
     @property
     def _http_client(self) -> httpx.AsyncClient:
         if self._client is None or self._client.is_closed:
             self._client = httpx.AsyncClient(timeout=self._timeout)
             self._owns_client = True
         return self._client
+
+
+def _sse_data(line: str) -> dict[str, Any] | None:
+    stripped = line.strip()
+    if not stripped.startswith("data:"):
+        return None
+    data = stripped[5:].strip()
+    if not data or data == "[DONE]":
+        return None
+    try:
+        event = json.loads(data)
+    except ValueError:
+        return None
+    return event if isinstance(event, dict) else None
+
+
+def apply_chat_stream_event(state: dict[str, Any], *, now_ns: int, event: dict[str, Any]) -> None:
+    """Fold one SSE chat chunk. TTFT is the first non-empty content token, not reasoning."""
+    reported = event.get("model")
+    if isinstance(reported, str) and reported:
+        state["reported_model"] = reported
+    usage = event.get("usage")
+    if isinstance(usage, dict):
+        prompt_tokens = _optional_int(usage.get("prompt_tokens"))
+        completion_tokens = _optional_int(usage.get("completion_tokens"))
+        if prompt_tokens is not None:
+            state["prompt_tokens"] = prompt_tokens
+        if completion_tokens is not None:
+            state["completion_tokens"] = completion_tokens
+    choices = event.get("choices")
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        return
+    first = choices[0]
+    finish_reason = first.get("finish_reason")
+    if isinstance(finish_reason, str) and finish_reason:
+        state["finish_reason"] = finish_reason
+    delta = first.get("delta")
+    if not isinstance(delta, dict):
+        return
+    piece = delta.get("content")
+    if not isinstance(piece, str) or not piece:
+        return
+    state["text"] = f"{state.get('text') or ''}{piece}"
+    state["t_last"] = now_ns
+    if state.get("t_first") is None:
+        state["t_first"] = now_ns
+
+
+def stream_state_to_ollama_metrics(state: dict[str, Any], *, t0: int) -> dict[str, int]:
+    """Same keys as Ollama timings, in nanoseconds.
+
+    prompt_eval_duration is time to the first content token (prefill, no weight load).
+    eval_duration is from that token to the last content token.
+    """
+    metrics: dict[str, int] = {}
+    t_first = state.get("t_first")
+    t_last = state.get("t_last")
+    if isinstance(t_first, int):
+        metrics["prompt_eval_duration"] = max(0, t_first - t0)
+    if isinstance(t_first, int) and isinstance(t_last, int) and t_last >= t_first:
+        metrics["eval_duration"] = t_last - t_first
+        metrics["total_duration"] = max(0, t_last - t0)
+    prompt_tokens = state.get("prompt_tokens")
+    completion_tokens = state.get("completion_tokens")
+    if isinstance(prompt_tokens, int):
+        metrics["prompt_eval_count"] = prompt_tokens
+    if isinstance(completion_tokens, int):
+        metrics["eval_count"] = completion_tokens
+    return metrics
 
 
 def _optional_int(value: object) -> int | None:

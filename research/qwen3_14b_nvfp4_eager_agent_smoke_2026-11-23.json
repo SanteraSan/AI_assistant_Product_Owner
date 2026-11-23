@@ -1,0 +1,32 @@
+{
+  "model": "qwen3-14b-nvfp4",
+  "skipped": [
+    "analyze_avto"
+  ],
+  "results": [
+    {
+      "id": "list_buckets",
+      "http_status": 404,
+      "provider": null,
+      "error": "{\"error\":\"model 'qwen3-14b-nvfp4' not found\"}",
+      "tool_calls": [],
+      "answer_preview": ""
+    },
+    {
+      "id": "list_bucket_files",
+      "http_status": 404,
+      "provider": null,
+      "error": "{\"error\":\"model 'qwen3-14b-nvfp4' not found\"}",
+      "tool_calls": [],
+      "answer_preview": ""
+    },
+    {
+      "id": "viewer_sql",
+      "http_status": 404,
+      "provider": null,
+      "error": "{\"error\":\"model 'qwen3-14b-nvfp4' not found\"}",
+      "tool_calls": [],
+      "answer_preview": ""
+    }
+  ]
+}

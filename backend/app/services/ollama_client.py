@@ -11,10 +11,12 @@ class OllamaClient:
         base_url: str,
         timeout_seconds: float,
         load_guard: OllamaLoadGuard | None = None,
+        embed_num_gpu: int | None = None,
     ) -> None:
         self._base_url = base_url.rstrip("/")
         self._timeout = httpx.Timeout(timeout_seconds)
         self._load_guard = load_guard
+        self._embed_num_gpu = embed_num_gpu
         self._client: httpx.AsyncClient | None = None
 
     async def aclose(self) -> None:
@@ -66,10 +68,12 @@ class OllamaClient:
         return response.json()
 
     async def embed(self, model: str, text: str) -> list[float]:
-        payload = {
+        payload: dict[str, Any] = {
             "model": model,
             "prompt": text,
         }
+        if self._embed_num_gpu is not None:
+            payload["options"] = {"num_gpu": self._embed_num_gpu}
 
         async with self._guarded_slot(model=model, operation="embed"):
             response = await self._http_client.post(

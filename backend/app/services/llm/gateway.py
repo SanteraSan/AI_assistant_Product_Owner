@@ -26,6 +26,8 @@ class ModelGateway:
         catalog: ModelCatalog,
         gemini: OpenAICompatibleProvider | None = None,
         openrouter: OpenAICompatibleProvider | None = None,
+        vllm: OpenAICompatibleProvider | None = None,
+        vllm_model: str = "",
         gemini_default_model: str = "gemini-3.6-flash",
         openrouter_default_model: str = "openai/gpt-4o-mini",
         gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai",
@@ -38,6 +40,8 @@ class ModelGateway:
         self._catalog = catalog
         self._gemini = gemini
         self._openrouter = openrouter
+        self._vllm = vllm
+        self._vllm_model = vllm_model
         self._gemini_default_model = gemini_default_model
         self._openrouter_default_model = openrouter_default_model
         self._gemini_base_url = gemini_base_url
@@ -51,6 +55,8 @@ class ModelGateway:
             await self._gemini.aclose()
         if self._openrouter is not None:
             await self._openrouter.aclose()
+        if self._vllm is not None:
+            await self._vllm.aclose()
 
     async def generate(
         self,
@@ -87,6 +93,9 @@ class ModelGateway:
                 options=options,
                 provider_api_key=client_key,
             )
+
+        if normalized != "external" and self._vllm is not None and model == self._vllm_model:
+            return await self._vllm_generate(model=model, prompt=prompt, options=options, think=think)
 
         if endpoint == "chat" or not allow_external_fallback or normalized == "local_only":
             return await self._ollama_generate(
@@ -134,6 +143,30 @@ class ModelGateway:
             model=requested_model,
             fallback_from="ollama",
             fallback_to=result.provider,
+        )
+
+    async def _vllm_generate(
+        self,
+        *,
+        model: str,
+        prompt: str,
+        options: dict[str, Any] | None,
+        think: bool | None,
+    ) -> GenerationResult:
+        provider_name = self._catalog.resolve_provider(model=model, approach="local_only")
+        if provider_name != "vllm" or self._vllm is None:
+            raise ProviderError(
+                ErrorType.MODEL_UNAVAILABLE,
+                f"Model {model} is not available on vLLM.",
+                status_code=404,
+            )
+        return await self._vllm.generate(
+            model=model,
+            prompt=prompt,
+            temperature=_option_float(options, "temperature"),
+            top_p=_option_float(options, "top_p"),
+            disable_thinking=think is not True,
+            capture_token_timing=True,
         )
 
     async def _ollama_generate(
@@ -277,8 +310,11 @@ def build_model_gateway(*, settings: Settings, ollama_client: OllamaClient) -> M
     )
     gemini_key = settings.gemini_api_key.strip()
     openrouter_key = settings.openrouter_api_key.strip()
+    vllm_url = settings.vllm_base_url.strip()
+    vllm_model = settings.vllm_model.strip()
     catalog = ModelCatalog(
         extra_local_models=extra_local,
+        vllm_models=(vllm_model,) if vllm_url and vllm_model else (),
         gemini_configured=bool(gemini_key),
         openrouter_configured=bool(openrouter_key),
     )
@@ -306,11 +342,23 @@ def build_model_gateway(*, settings: Settings, ollama_client: OllamaClient) -> M
         if openrouter_key
         else None
     )
+    vllm = (
+        OpenAICompatibleProvider(
+            provider_name="vllm",
+            base_url=vllm_url,
+            api_key=settings.vllm_api_key,
+            timeout_seconds=settings.vllm_request_timeout_seconds,
+        )
+        if vllm_url and vllm_model
+        else None
+    )
     return ModelGateway(
         ollama_client=ollama_client,
         catalog=catalog,
         gemini=gemini,
         openrouter=openrouter,
+        vllm=vllm,
+        vllm_model=vllm_model if vllm is not None else "",
         gemini_default_model=settings.gemini_default_model,
         openrouter_default_model=settings.openrouter_default_model,
         gemini_base_url=settings.gemini_base_url,

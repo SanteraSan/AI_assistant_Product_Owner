@@ -40,10 +40,12 @@ class ModelCatalog:
         gemini_models: tuple[str, ...] | None = None,
         openrouter_models: tuple[str, ...] | None = None,
         extra_local_models: tuple[str, ...] = (),
+        vllm_models: tuple[str, ...] = (),
         gemini_configured: bool = False,
         openrouter_configured: bool = False,
     ) -> None:
         self._local = frozenset(local_models or DEFAULT_LOCAL_MODELS) | frozenset(extra_local_models)
+        self._vllm = frozenset(model_id for model_id in vllm_models if model_id)
         self._gemini = frozenset(gemini_models or DEFAULT_GEMINI_MODELS)
         self._openrouter = frozenset(openrouter_models or DEFAULT_OPENROUTER_MODELS)
         self._gemini_configured = gemini_configured
@@ -57,6 +59,8 @@ class ModelCatalog:
         client_key_supplied: bool = False,
     ) -> str:
         if approach == "local_only":
+            if model in self._vllm:
+                return "vllm"
             if model in self._local:
                 return "ollama"
             raise ProviderError(
@@ -86,6 +90,8 @@ class ModelCatalog:
                 f"Model {model} is not available for external approach.",
                 status_code=404,
             )
+        if model in self._vllm:
+            return "vllm"
         if model in self._local:
             return "ollama"
         if model in self._gemini and self._gemini_configured:
@@ -102,9 +108,13 @@ class ModelCatalog:
 
     def list_entries(self) -> list[ModelCatalogEntry]:
         entries: list[ModelCatalogEntry] = [
+            ModelCatalogEntry(id=model_id, provider="vllm", label=model_id)
+            for model_id in sorted(self._vllm)
+        ]
+        entries.extend(
             ModelCatalogEntry(id=model_id, provider="ollama", label=model_id)
             for model_id in sorted(self._local)
-        ]
+        )
         if self._gemini_configured:
             entries.extend(
                 ModelCatalogEntry(id=model_id, provider="gemini", label=model_id)

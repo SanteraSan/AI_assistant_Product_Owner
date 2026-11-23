@@ -1087,6 +1087,16 @@ TTFT = `prompt_eval_duration` (Ollama), время до старта генер�
 
 Run id: `30e084c2-fa3a-4921-a0af-55fc348e261d` (15/16), `22b26832-7c63-42a4-93fc-71bf5a1662ca` (15/16), `d38e29a0-1f30-4d66-b346-e74e6a1a9526` (14/16). Технических ошибок 0. Устойчивый fail — `image_digest_ingestion`, retrieval `tablet.png` пустой. JSONL: `research/qwen38_document_only_baseline_2026-11-23.jsonl`. Как читать числа — запись журнала от 2026-11-23.
 
+## vLLM Qwen3-14B-NVFP4 document-only, 2026-11-23
+
+Этап 2, два плеча на одних весах. 16 document-only сценариев × 3, `--timeout-seconds 240`, `--approach local_only`, `--provider vllm`, модель `qwen3-14b-nvfp4`. Мышление выключено `enable_thinking=false`. TTFT — первый токен `content`, в JSONL поле `ttft_definition=time_to_first_content_token`. Эмбеддинги на CPU (`EMBEDDING_NUM_GPU=0`).
+
+Eager, окно 16320, `--enforce-eager`: run id `94c94a10-2d63-46c5-b790-0bc0e19573e6`, `ae6f2285-d0bd-4665-89b5-7c5039315099`, `003d3dd3-4697-4d0c-8353-062e6fa280c3`, все 14/16. Среднее TPOT 12.89 мс, 77.6 tok/s. JSONL: `research/qwen3_14b_nvfp4_eager_2026-11-23.jsonl`.
+
+Узкие CUDA-графы `[1, 2, 4]`. Окно 8192 не стартовало (KV 0.46 ГиБ против 0.62 ГиБ). Окно 6080 стартовало. Run id `4aedb2cd-70af-48e1-ba6c-bc6a3365c74a` (14/16), `bb44bab0-3d6c-44ff-be24-fe49785a2ddd` (15/16), `39d74366-72a7-4e82-b4d4-cfad7232f55b` (15/16). Среднее TPOT 12.80 мс, 78.2 tok/s. JSONL: `research/qwen3_14b_nvfp4_graphs_2026-11-23.jsonl`.
+
+Устойчивый fail обоих плеч — `image_digest_ingestion`, пустой retrieval. Маркеры не ослаблялись. Как читать числа — запись журнала от 2026-11-23 про плечи eager и узкие CUDA-графы.
+
 ## Open TODOs
 
 - Улучшить отображение sanitized titles: сейчас prompt title может заменяться на `Источник без числовых метрик`; лучше скрывать title из prompt metadata или хранить отдельное `prompt_title`.

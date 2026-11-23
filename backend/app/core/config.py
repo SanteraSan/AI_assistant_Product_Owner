@@ -103,6 +103,12 @@ class Settings(BaseSettings):
     openrouter_http_referer: str = "http://localhost:5173"
     openrouter_app_title: str = "TaskFlow AI"
     external_request_timeout_seconds: float = 60.0
+    # Empty URL keeps generation on Ollama. Set only for a local vLLM server.
+    vllm_base_url: str = ""
+    vllm_model: str = "qwen3-14b-nvfp4"
+    vllm_api_key: str = "local"
+    vllm_request_timeout_seconds: float = 240.0
+    embedding_num_gpu: int | None = None
 
     @field_validator("rag_score_threshold", mode="before")
     @classmethod
@@ -131,6 +137,7 @@ class Settings(BaseSettings):
         "sql_tool_timeout_seconds",
         "agent_max_steps",
         "external_request_timeout_seconds",
+        "vllm_request_timeout_seconds",
     )
     @classmethod
     def _positive_number(cls, value: int | float) -> int | float:
@@ -150,6 +157,28 @@ class Settings(BaseSettings):
         if not normalized.startswith(("http://", "https://")):
             raise ValueError("must start with http:// or https://")
         return normalized.rstrip("/")
+
+    @field_validator("vllm_base_url", mode="before")
+    @classmethod
+    def _optional_http_url(cls, value: Any) -> str:
+        if value is None:
+            return ""
+        normalized = str(value).strip()
+        if not normalized:
+            return ""
+        if not normalized.startswith(("http://", "https://")):
+            raise ValueError("must start with http:// or https://")
+        return normalized.rstrip("/")
+
+    @field_validator("embedding_num_gpu", mode="before")
+    @classmethod
+    def _optional_non_negative(cls, value: Any) -> Any:
+        if value is None or value == "":
+            return None
+        number = int(value)
+        if number < 0:
+            raise ValueError("must be zero or greater")
+        return number
 
     @field_validator("redis_url")
     @classmethod
