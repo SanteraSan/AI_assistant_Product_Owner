@@ -27,6 +27,7 @@ class GenerationResult:
     fallback_from: str | None = None
     fallback_to: str | None = None
     estimated_cost_usd: float | None = None
+    ollama_metrics: dict[str, int] | None = None
 
     def as_ollama_dict(self) -> dict[str, object]:
         payload: dict[str, object] = {"response": self.response, "model": self.model}

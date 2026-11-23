@@ -11,6 +11,7 @@ from app.services.feature_extractor import FeatureExtractor
 from app.services.hh_resume_sections import prefer_named_resume_employer
 from app.services.llm.gateway import ModelGateway
 from app.services.ollama_client import OllamaClient
+from app.services.ollama_metrics import ollama_generation_metrics
 from app.services.query_router import QueryRouter
 from app.services.rag_docx import _rerank_docx_sources, supplement_docx_sources
 from app.services.rag_excel import supplement_excel_sources, supplement_excel_visual_sources
@@ -262,6 +263,7 @@ class RagService:
             completion_tokens = generation.completion_tokens
             cost_estimated = generation.cost_estimated
             estimated_cost_usd = generation.estimated_cost_usd
+            ollama_metrics = generation.ollama_metrics
         else:
             result = await self._ollama_client.generate(
                 model=selected_model,
@@ -280,6 +282,7 @@ class RagService:
             completion_tokens = None
             cost_estimated = True
             estimated_cost_usd = None
+            ollama_metrics = ollama_generation_metrics(result) or None
 
         latency_ms = int((perf_counter() - started_at) * 1000)
         diversity = {
@@ -324,6 +327,7 @@ class RagService:
             query_hints=search.query_hints,
             context_policy=context_policy,
             prompt_tokens_estimate=_estimate_tokens(prompt),
+            ollama_metrics=ollama_metrics,
         )
 
     def _retrieve_sources(

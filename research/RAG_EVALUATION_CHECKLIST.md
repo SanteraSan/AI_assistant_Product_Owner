@@ -1079,6 +1079,14 @@ python backend/scripts/eval_feedback_zero_shot.py --model qwen3.8:latest
 
 Бакет `TaskFlow seed corpus` (`taskflow_seed`, tenant `local_demo`). Счётчики: noise 350, churn_signal 75, bug 68, feature 17. В `documents` 75 точек `source_type=feedback`, классов `noise` и `churn_signal` нет, текстов holdout нет, подстрок «Класс!» и «Удаляю» нет. Новая eval-сюита не заводится. Пункт не входит в `scripts.run_rag_evaluation`.
 
+## Ollama qwen3.8 document-only baseline, 2026-11-23
+
+Этап 1 из 5. NVFP4 и vLLM сюда не входят. 16 document-only сценариев, три прогона `qwen3.8:latest`, `--timeout-seconds 240`, `--approach local_only`, `temperature` 0.1, `top_p` 0.9, `num_ctx` скрипт не задаёт (раннер поднялся с context 16384).
+
+TTFT = `prompt_eval_duration` (Ollama), время до старта генерации, без загрузки весов. `TPOT_ms = eval_duration_ns / eval_count / 1_000_000`. `tok/s = eval_count / (eval_duration_ns / 1_000_000_000)`.
+
+Run id: `30e084c2-fa3a-4921-a0af-55fc348e261d` (15/16), `22b26832-7c63-42a4-93fc-71bf5a1662ca` (15/16), `d38e29a0-1f30-4d66-b346-e74e6a1a9526` (14/16). Технических ошибок 0. Устойчивый fail — `image_digest_ingestion`, retrieval `tablet.png` пустой. JSONL: `research/qwen38_document_only_baseline_2026-11-23.jsonl`. Как читать числа — запись журнала от 2026-11-23.
+
 ## Open TODOs
 
 - Улучшить отображение sanitized titles: сейчас prompt title может заменяться на `Источник без числовых метрик`; лучше скрывать title из prompt metadata или хранить отдельное `prompt_title`.

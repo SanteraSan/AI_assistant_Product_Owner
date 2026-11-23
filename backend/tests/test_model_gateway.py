@@ -218,3 +218,41 @@ def test_hybrid_chat_connect_error_stays_local() -> None:
         await gateway.aclose()
 
     _run(run())
+
+
+class _TimedOllama:
+    async def generate(self, model: str, prompt: str, **kwargs):
+        del prompt, kwargs
+        return {
+            "response": f"local:{model}",
+            "model": model,
+            "load_duration": 9_000_000_000,
+            "prompt_eval_duration": 2_000_000_000,
+            "eval_duration": 4_000_000_000,
+            "eval_count": 8,
+            "prompt_eval_count": 100,
+        }
+
+
+def test_local_ollama_generate_keeps_timing_metrics() -> None:
+    gateway = ModelGateway(ollama_client=_TimedOllama(), catalog=_catalog())
+
+    async def run() -> None:
+        result = await gateway.generate(
+            model="qwen3.5:9b",
+            prompt="hi",
+            approach="local_only",
+            endpoint="rag",
+        )
+        assert result.provider == "ollama"
+        assert result.response == "local:qwen3.5:9b"
+        assert result.ollama_metrics == {
+            "load_duration": 9_000_000_000,
+            "prompt_eval_duration": 2_000_000_000,
+            "eval_duration": 4_000_000_000,
+            "eval_count": 8,
+            "prompt_eval_count": 100,
+        }
+        await gateway.aclose()
+
+    _run(run())

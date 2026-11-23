@@ -1,0 +1,71 @@
+{
+  "name": "qwen38_agent_tool_smoke",
+  "captured_at": "2026-11-23T11:17:51.056719+00:00",
+  "model": "qwen3.8:latest",
+  "source": "backend/scripts/e6_runtime_grafana_smoke.py scenarios without analyze_avto",
+  "skipped": [
+    {
+      "id": "analyze_avto",
+      "reason": "analyze_image uses image_vision_model gemma4:12b and would load a second model"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "list_buckets",
+      "model": "qwen3.8:latest",
+      "http_status": 200,
+      "provider": "ollama",
+      "latency_ms": 17438,
+      "wall_ms": 17464,
+      "steps": 2,
+      "tool_calls": [
+        {
+          "name": "list_buckets",
+          "status": "ok",
+          "error": null
+        }
+      ],
+      "parse_error": false,
+      "answer_preview": "В вашем тенанте (local_demo) доступно 13 buckets:\n\n1. **новый бакет** — Персональный bucket (1 док.)\n2. **analyst** — analyst (1 док.)\n3. **Viewer** — Viewer (1 док.)\n4. **Seed bucket __personal__** — Auto-created from Qdrant seed payloads (3 док.)\n5. **Northwind Sales Demo** — Synthetic Northwind s",
+      "error": null
+    },
+    {
+      "id": "list_bucket_files",
+      "model": "qwen3.8:latest",
+      "http_status": 200,
+      "provider": "ollama",
+      "latency_ms": 3898,
+      "wall_ms": 3912,
+      "steps": 2,
+      "tool_calls": [
+        {
+          "name": "list_bucket_documents",
+          "status": "ok",
+          "error": null
+        }
+      ],
+      "parse_error": false,
+      "answer_preview": "таблица в картинке.png\navto.jpg",
+      "error": null
+    },
+    {
+      "id": "viewer_sql",
+      "model": "qwen3.8:latest",
+      "http_status": 200,
+      "provider": "ollama",
+      "latency_ms": 4210,
+      "wall_ms": 4227,
+      "steps": 2,
+      "tool_calls": [
+        {
+          "name": "execute_readonly_sql",
+          "status": "denied",
+          "error": null
+        }
+      ],
+      "parse_error": false,
+      "answer_preview": "Выполнить SQL не удалось: инструмент execute_readonly_sql запрещён для текущей роли. Для вызова требуются роли admin или analyst, а у вас их нет.",
+      "error": null
+    }
+  ]
+}

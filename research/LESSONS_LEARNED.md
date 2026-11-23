@@ -31,6 +31,72 @@
 - как это влияет на проект.
 ```
 
+## 2026-11-23: Этап 1 — бейзлайн Ollama `qwen3.8:latest`
+
+Контекст:
+
+- Это этап 1 из 5. Дальше NVFP4 и три ускорителя на vLLM. Их в этом заходе не было. devmem и cuDF не входят в цикл: это отложенный этап 4.
+- Задача — снять текущую модель Ollama `qwen3.8:latest` как она стоит: архитектура Qwen 3.5, 27.3B, квантование Q4_K_M, тег около 17 ГБ, в `ollama ps` размер 18 ГБ. Карта NVIDIA GeForce RTX 5070 Ti, 16303 МиБ.
+- Набор: 16 document-only сценариев из `research/DOCUMENT_ONLY_REGRESSION_SCENARIOS.md`, три полных прогона, 48 результатов. Full project (85), feedback zero-shot, H0/H1 и другие модели не гонялись.
+- Стриминга в `scripts/run_rag_evaluation.py` нет: `OllamaClient.generate` шлёт `stream: false`. Поля `prompt_eval_duration`, `eval_duration`, `eval_count` уже были в ответе Ollama и отбрасывались в `ModelGateway`. Промпты, температура, `num_ctx`, каталог и модель по умолчанию не менялись. В ответ `/rag/chat` добавлено необязательное поле `ollama_metrics`, скрипт по `--jsonl` пишет его рядом с прежними `quality_flags`.
+
+Что изменили:
+
+- Тайминги Ollama прокинуты в `GenerationResult` и `RagChatResponse` и сохраняются в JSONL. Оценка качества та же: ложный флаг по-прежнему только `bool is False`.
+- Прогон: `--models qwen3.8:latest`, `--timeout-seconds 240` (так в команде document-only; дефолт скрипта 180), `--approach local_only`, `--provider ollama`, `--top-k` не задан и остаётся 5. `local_only` взят специально: команда в сценариях approach не передаёт, это hybrid, и при пустом retrieval hybrid может уйти в Gemini. Температуру и `num_ctx` флагами не переопределяли.
+- Фактические опции генерации продукта: `temperature` 0.1, `top_p` 0.9, `think` false, `keep_alive` 10m. В Modelfile у тега `temperature` 1 и `top_p` 0.95, продукт их перекрывает. `num_ctx` скрипт не передаёт. Раннер поднялся с `-c 16384`. Карточка модели показывает максимум 262144, это не загруженный контекст. HTTP-таймаут клиента Ollama в `.env` остаётся `REQUEST_TIMEOUT_SECONDS=120`; ни один из 48 вызовов в него не упёрся.
+- Холодная загрузка один раз, до прогонов: `keep_alive` 30m, `num_predict` 1, те же temperature/top_p, без `num_ctx`. Стена 12.343 с, `load_duration` 11890571671 нс (11.891 с). Это время загрузки весов, в TTFT прогонов оно не входит. Между прогонами модель не выгружалась. Повторной загрузки не было.
+
+Формулы:
+
+- TTFT = prompt_eval_duration (Ollama), время до старта генерации; на vLLM мерить ту же величину: время до начала генерации / prefill, без времени загрузки весов.
+- `TTFT_ms = prompt_eval_duration_ns / 1_000_000`.
+- `TPOT_ms = eval_duration_ns / eval_count / 1_000_000`.
+- `tok/s = eval_count / (eval_duration_ns / 1_000_000_000)`.
+
+Холодное размещение:
+
+- До модели видеокарта была занята рабочим столом, не чужой моделью: 1138 МиБ из 16303. Compute-процессы: nautilus 24, loupe 17, ptyxis 48, gnome-text-editor 24 МиБ. Их не трогал.
+- После загрузки: занято 14215 МиБ, свободно 1620. `llama-server` 13124 МиБ. `ollama ps`: 18 GB, PROCESSOR 35% CPU / 65% GPU, CONTEXT 16384, runner llamacpp.
+- На первом retrieval продукт поднял `nomic-embed-text:latest`: 335 MB, 100% GPU, context 2048. Это эмбеддинг пути `/rag/chat`, не вторая чат-модель. Чат-модель осталась 35/65 и context 16384 на все три прогона.
+- Пик по `nvidia-smi` каждые 10 с: 14956 МиБ. После прогона 1 — 14881, после 2 — 14875, после 3 — 14937 МиБ. После `ollama stop qwen3.8:latest` и `ollama stop nomic-embed-text:latest`: `ollama ps` пуст, занято 1140 МиБ, свободно 14694, те же процессы рабочего стола.
+
+Проверки:
+
+- Контейнеры `taskflow-postgres`, `taskflow-qdrant`, `taskflow-redis` были остановлены. Подняты уже существующие, образы не качались. vLLM, TensorRT-LLM и Keycloak не запускались. API поднят локально на `127.0.0.1:8000`.
+- Технических ошибок 0, skip 0, `provider=ollama` на всех 48. Модель из памяти не вылетала.
+
+| прогон | run id | pass | fail | failed_flags | errors | zero_sources | avg_sources | avg latency, мс | avg TTFT, мс | avg TPOT, мс | tok/s | VRAM после, МиБ |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | `30e084c2-fa3a-4921-a0af-55fc348e261d` | 15 | 1 | 7 | 0 | 1 | 3.25 | 6472 | 1737 | 42.8 | 23.7 | 14881 |
+| 2 | `22b26832-7c63-42a4-93fc-71bf5a1662ca` | 15 | 1 | 7 | 0 | 1 | 3.25 | 6196 | 1207 | 42.7 | 23.8 | 14875 |
+| 3 | `d38e29a0-1f30-4d66-b346-e74e6a1a9526` | 14 | 2 | 8 | 0 | 1 | 3.25 | 5947 | 925 | 42.9 | 23.7 | 14937 |
+
+Средние по трём прогонам и разброс (max − min средних): pass 14.67 (1), latency 6205 мс (525), TTFT 1290 мс (812), TPOT 42.8 мс (0.2), tok/s 23.7 (0.07). TTFT падает от первого прогона к третьему: часть промптов на тёплом повторе даёт prefill около 180 мс. Это кэш промпта, не загрузка весов. TPOT и tok/s между прогонами почти не двигаются.
+
+Наблюдения:
+
+- `image_digest_ingestion` упал во всех трёх прогонах одинаково: 7 флагов, `zero_sources`. Фильтр `source_path` `data/raw/docx_fixtures/tablet.png`, `final_top_k=0`. Модель честно написала, что в контексте нет image digest, коммерческого предложения и общей стоимости. Числа `1416960` в ответе нет. Это пустой retrieval, не выдуманная цифра. Оценку не ослаблял.
+- `pdf_text_ingestion` прошёл в прогонах 1 и 2 и упал в прогоне 3 по одному флагу `pdf_mentions_notifications`. Источники были, 5 штук. Ответ по-русски говорит про задержку уведомлений в Slack, но без английской подстроки `notifications`. В первых двух ответах она попала из названия «Notifications PDF Brief». Тот же класс хрупкого маркера, что в document-only от 2026-07-10.
+- Остальные 14 сценариев стабильно pass. Ошибок транспорта и таймаутов нет.
+
+Smoke:
+
+- Готовый набор есть: четыре сценария `backend/scripts/e6_runtime_grafana_smoke.py`. После трёх прогонов, на той же загруженной `qwen3.8:latest`, один проход по трём, которые не меняют модель: `list_buckets` (`list_buckets`, status ok, steps 2, parse_error нет, 17.4 с), `list_bucket_files` (`list_bucket_documents`, ok, steps 2, 3.9 с), `viewer_sql` (`execute_readonly_sql`, status denied из-за роли viewer, вызов разобран, steps 2, parse_error нет, 4.2 с).
+- `analyze_avto` не запускался: `analyze_image` зовёт `image_vision_model` `gemma4:12b` и поднял бы вторую модель в ту же видеопамять. Артефакт: `research/qwen38_agent_smoke_2026-11-23.json`.
+
+Вывод:
+
+- Бейзлайн текущего Ollama на этой карте: около 65% слоёв на GPU и 35% на CPU, context 16384, генерация около 23.7 tok/s и TPOT 42.8 мс. Качество document-only 15/16, 15/16 и 14/16 при нуле технических ошибок. Единственный устойчивый провал — пустой retrieval `tablet.png`, плюс один нестабильный английский маркер в PDF.
+- Сырые строки: `research/qwen38_document_only_baseline_2026-11-23.jsonl`. Выборки VRAM: `research/qwen38_document_only_baseline_2026-11-23_vram.csv`. Текстовый лог прогона лежит рядом, но `*.log` в `.gitignore`, в коммит он не входит. Run id лежат и в Postgres.
+- Этапы 2–5 не начаты.
+
+Future hardening:
+
+- На vLLM мерить ту же величину, что TTFT здесь: время до начала генерации / prefill, без времени загрузки весов.
+- Разобрать, почему `tablet.png` не находится по `source_path`, отдельным шагом retrieval, не смешивая это с ускорителями.
+- devmem и cuDF остаются этапом 4 и в этот цикл не входят.
+
 ## 2026-10-25: Этап 8 — фидбек в продуктовой коллекции
 
 Контекст:

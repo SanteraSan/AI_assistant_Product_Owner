@@ -13,6 +13,7 @@ from app.services.llm.openai_compatible import MODEL_NOT_FOUND_MARKERS, OpenAICo
 from app.services.llm.types import GenerationResult, normalize_approach
 from app.services.ollama_client import OllamaClient
 from app.services.ollama_load_guard import OllamaOverloadedError
+from app.services.ollama_metrics import ollama_generation_metrics
 
 _INFRA_HTTP_STATUSES = {429, 500, 502, 503, 504}
 
@@ -182,6 +183,7 @@ class ModelGateway:
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
             ),
+            ollama_metrics=ollama_generation_metrics(raw),
         )
 
     async def _external_generate(

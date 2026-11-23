@@ -1,13 +1,16 @@
 import argparse
 import asyncio
+import json
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import httpx
 
 from app.core.config import get_settings
+from app.services.ollama_metrics import ollama_generation_metrics, ollama_token_timing
 from app.db.session import (
     create_engine,
     create_session_factory,
@@ -836,9 +839,69 @@ def _error_payload_from_response(response: httpx.Response) -> dict[str, Any]:
     return payload
 
 
+def failed_quality_flags(quality_flags: dict[str, Any] | None) -> list[str]:
+    flags = quality_flags or {}
+    return [
+        key
+        for key, value in flags.items()
+        if isinstance(value, bool) and value is False
+    ]
+
+
+def build_eval_jsonl_record(
+    *,
+    run_id: str,
+    scenario_id: str,
+    model: str,
+    provider: str | None,
+    latency_ms: int | None,
+    source_count: int,
+    quality_flags: dict[str, Any] | None,
+    error: str | None,
+    ollama_metrics: dict[str, Any] | None,
+    skipped: bool = False,
+) -> dict[str, Any]:
+    """Persist Ollama timings next to the existing quality flags.
+
+    TTFT_ms = prompt_eval_duration_ns / 1_000_000.
+    TPOT_ms = eval_duration_ns / eval_count / 1_000_000.
+    tok/s = eval_count / (eval_duration_ns / 1_000_000_000).
+    load_duration is kept in the raw map and is not TTFT.
+    """
+    metrics = ollama_generation_metrics(ollama_metrics)
+    rates = ollama_token_timing(metrics)
+    failed_flags = failed_quality_flags(quality_flags)
+    return {
+        "run_id": run_id,
+        "scenario_id": scenario_id,
+        "model": model,
+        "provider": provider,
+        "latency_ms": latency_ms,
+        "source_count": source_count,
+        "zero_sources": error is None and not skipped and source_count == 0,
+        "error": error,
+        "skipped": skipped,
+        "failed_flags": failed_flags,
+        "passed": error is None and not skipped and not failed_flags,
+        "quality_flags": dict(quality_flags or {}),
+        "ollama_metrics_ns": metrics,
+        "ttft_ms": rates["ttft_ms"],
+        "tpot_ms": rates["tpot_ms"],
+        "tokens_per_second": rates["tokens_per_second"],
+        "ttft_definition": "prompt_eval_duration",
+    }
+
+
+def append_eval_jsonl(path: Path, record: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
 async def main() -> None:
     args = _parse_args()
     settings = get_settings()
+    jsonl_path = Path(args.jsonl) if args.jsonl else None
     selected_models = args.models or [settings.default_rag_model]
     selected_scenarios = _select_scenarios(args.suite, args.scenarios, args.limit_scenarios)
     selected_approach = args.approach
@@ -902,6 +965,12 @@ async def main() -> None:
                             approach=selected_approach,
                             auth_headers=eval_auth_headers,
                         )
+                        quality_flags = _build_quality_flags(
+                            scenario,
+                            data,
+                            expected_provider=args.provider,
+                        )
+                        source_count = len(data.get("sources") or [])
                         await evaluation_service.add_result(
                             run_id=run_id,
                             scenario_id=scenario.id,
@@ -912,38 +981,67 @@ async def main() -> None:
                             response=data.get("response"),
                             latency_ms=data.get("latency_ms"),
                             score_threshold=data.get("score_threshold"),
-                            source_count=len(data.get("sources") or []),
+                            source_count=source_count,
                             sources=_summarize_sources(data.get("sources") or []),
                             retrieval=_build_retrieval_snapshot(data),
                             query_hints=data.get("query_hints") or {},
                             context_policy=data.get("context_policy") or {},
-                            quality_flags=_build_quality_flags(
-                                scenario,
-                                data,
-                                expected_provider=args.provider,
-                            ),
+                            quality_flags=quality_flags,
                         )
+                        record = build_eval_jsonl_record(
+                            run_id=run_id,
+                            scenario_id=scenario.id,
+                            model=model,
+                            provider=data.get("provider"),
+                            latency_ms=data.get("latency_ms"),
+                            source_count=source_count,
+                            quality_flags=quality_flags,
+                            error=None,
+                            ollama_metrics=data.get("ollama_metrics"),
+                        )
+                        if jsonl_path is not None:
+                            append_eval_jsonl(jsonl_path, record)
                         outcomes.append("ok")
                         print(
                             "ok "
                             f"scenario={scenario.id} model={model} "
                             f"provider={data.get('provider')} "
                             f"latency_ms={data.get('latency_ms')} "
-                            f"sources={len(data.get('sources') or [])}"
+                            f"sources={source_count} "
+                            f"ttft_ms={record['ttft_ms']} "
+                            f"tpot_ms={record['tpot_ms']} "
+                            f"tok_s={record['tokens_per_second']}"
                         )
                     except EvalSkip as exc:
                         outcomes.append("skip")
+                        skip_flags = {
+                            "skipped": True,
+                            "skip_reason": exc.reason,
+                        }
                         await evaluation_service.add_result(
                             run_id=run_id,
                             scenario_id=scenario.id,
                             scenario_name=scenario.name,
                             prompt=scenario.prompt,
                             model=model,
-                            quality_flags={
-                                "skipped": True,
-                                "skip_reason": exc.reason,
-                            },
+                            quality_flags=skip_flags,
                         )
+                        if jsonl_path is not None:
+                            append_eval_jsonl(
+                                jsonl_path,
+                                build_eval_jsonl_record(
+                                    run_id=run_id,
+                                    scenario_id=scenario.id,
+                                    model=model,
+                                    provider=None,
+                                    latency_ms=None,
+                                    source_count=0,
+                                    quality_flags=skip_flags,
+                                    error=None,
+                                    ollama_metrics=None,
+                                    skipped=True,
+                                ),
+                            )
                         print(
                             "skip "
                             f"scenario={scenario.id} model={model} "
@@ -951,6 +1049,7 @@ async def main() -> None:
                         )
                     except Exception as exc:
                         outcomes.append("fail")
+                        error_flags = {"error": True}
                         await evaluation_service.add_result(
                             run_id=run_id,
                             scenario_id=scenario.id,
@@ -958,8 +1057,23 @@ async def main() -> None:
                             prompt=scenario.prompt,
                             model=model,
                             error=str(exc),
-                            quality_flags={"error": True},
+                            quality_flags=error_flags,
                         )
+                        if jsonl_path is not None:
+                            append_eval_jsonl(
+                                jsonl_path,
+                                build_eval_jsonl_record(
+                                    run_id=run_id,
+                                    scenario_id=scenario.id,
+                                    model=model,
+                                    provider=None,
+                                    latency_ms=None,
+                                    source_count=0,
+                                    quality_flags=error_flags,
+                                    error=str(exc),
+                                    ollama_metrics=None,
+                                ),
+                            )
                         print(f"error scenario={scenario.id} model={model}: {exc}")
 
         status = aggregate_run_status(outcomes)
@@ -1017,6 +1131,11 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--name", default=None)
     parser.add_argument("--checklist-version", default="RAG_EVALUATION_CHECKLIST.md")
     parser.add_argument("--notes", default=None)
+    parser.add_argument(
+        "--jsonl",
+        default=None,
+        help="Append one JSON object per scenario. Does not change quality flags.",
+    )
     return parser.parse_args()
 
 

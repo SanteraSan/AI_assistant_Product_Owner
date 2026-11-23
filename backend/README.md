@@ -447,6 +447,8 @@ source .venv/bin/activate
 python -m scripts.run_rag_evaluation --models gemma3:12b --limit-scenarios 1 --top-k 3
 ```
 
+2026-11-23, этап 1 бейзлайна Ollama: 16 document-only сценариев × 3 на `qwen3.8:latest`, `--timeout-seconds 240`, `--approach local_only`. Скрипт не стримит. TTFT — это `prompt_eval_duration` ответа Ollama (наносекунды, в JSONL уже миллисекунды). Флаг `--jsonl` только дописывает эти поля и не меняет `quality_flags`. Журнал: `research/LESSONS_LEARNED.md`, запись от 2026-11-23. Сырьё: `research/qwen38_document_only_baseline_2026-11-23.jsonl`.
+
 Полный прогон по нескольким моделям:
 
 ```bash

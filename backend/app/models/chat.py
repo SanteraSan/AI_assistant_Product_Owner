@@ -146,6 +146,7 @@ class RagChatResponse(ChatResponse):
     context_policy: dict[str, Any] = Field(default_factory=dict)
     conversation_context: dict[str, Any] = Field(default_factory=dict)
     prompt_tokens_estimate: int | None = None
+    ollama_metrics: dict[str, int] | None = None
 
 
 class AgentChatRequest(BaseModel):
