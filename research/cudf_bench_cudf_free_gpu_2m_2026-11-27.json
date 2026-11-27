@@ -1,0 +1,43 @@
+{
+  "label": "cudf_free_gpu_2m",
+  "mode": "cudf",
+  "orders": 2000000,
+  "products": 5000,
+  "seed": 42,
+  "build_s": 0.231,
+  "warmup": 1,
+  "repeats": 10,
+  "warmup_s": [
+    0.2749
+  ],
+  "repeat_s": [
+    0.0244,
+    0.0255,
+    0.0275,
+    0.0277,
+    0.0273,
+    0.0271,
+    0.0276,
+    0.0274,
+    0.0275,
+    0.0269
+  ],
+  "compute_s": 0.0274,
+  "compute_min_s": 0.0244,
+  "compute_max_s": 0.0277,
+  "total_s": 0.7747,
+  "rss_mib": 1023.5,
+  "pandas_is_proxy": true,
+  "summary": {
+    "paid_rows": 1239000,
+    "joined_rows": 1239000,
+    "categories": 5,
+    "region_channel_rows": 12,
+    "top_category": "saas",
+    "top_revenue": 5271784384.59768
+  },
+  "pandas_module": "/home/santera/.venvs/cudf/lib/python3.12/site-packages/pandas/__init__.py",
+  "cudf_module": "/home/santera/.venvs/cudf/lib/python3.12/site-packages/cudf/__init__.py",
+  "pid": 601775,
+  "cudf_version": "26.10.02"
+}

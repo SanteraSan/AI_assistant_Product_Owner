@@ -1,0 +1,43 @@
+{
+  "label": "cudf_beside_ngram_2m",
+  "mode": "cudf",
+  "orders": 2000000,
+  "products": 5000,
+  "seed": 42,
+  "build_s": 0.2163,
+  "warmup": 1,
+  "repeats": 10,
+  "warmup_s": [
+    0.1058
+  ],
+  "repeat_s": [
+    0.0244,
+    0.0237,
+    0.0242,
+    0.0241,
+    0.0245,
+    0.0234,
+    0.0236,
+    0.0237,
+    0.0238,
+    0.0238
+  ],
+  "compute_s": 0.0238,
+  "compute_min_s": 0.0234,
+  "compute_max_s": 0.0245,
+  "total_s": 0.5612,
+  "rss_mib": 987.7,
+  "pandas_is_proxy": true,
+  "summary": {
+    "paid_rows": 1239000,
+    "joined_rows": 1239000,
+    "categories": 5,
+    "region_channel_rows": 12,
+    "top_category": "saas",
+    "top_revenue": 5271784384.597679
+  },
+  "pandas_module": "/home/santera/.venvs/cudf/lib/python3.12/site-packages/pandas/__init__.py",
+  "cudf_module": "/home/santera/.venvs/cudf/lib/python3.12/site-packages/cudf/__init__.py",
+  "pid": 602857,
+  "cudf_version": "26.10.02"
+}

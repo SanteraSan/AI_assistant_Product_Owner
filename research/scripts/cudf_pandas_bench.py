@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import statistics
 import time
 from pathlib import Path
 
@@ -78,8 +79,12 @@ def main() -> None:
     parser.add_argument("--products", type=int, default=5_000)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--label", default="")
+    parser.add_argument("--warmup", type=int, default=1)
+    parser.add_argument("--repeats", type=int, default=10)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
+    if args.warmup < 0 or args.repeats < 1:
+        parser.error("--warmup must be >= 0 and --repeats must be >= 1")
 
     if args.mode == "cudf":
         # Must activate before importing pandas.
@@ -94,12 +99,28 @@ def main() -> None:
     )
     build_s = time.perf_counter() - wall0
 
-    t0 = time.perf_counter()
-    summary = run_pipeline(pd, products, orders)
+    pandas_is_proxy = False
+    if args.mode == "cudf":
+        from cudf.pandas import is_proxy_object
+
+        pandas_is_proxy = bool(is_proxy_object(orders))
+
+    warmup_s: list[float] = []
+    for _ in range(args.warmup):
+        tw = time.perf_counter()
+        run_pipeline(pd, products, orders)
+        warmup_s.append(time.perf_counter() - tw)
+
+    repeat_s: list[float] = []
+    summary = None
+    for _ in range(args.repeats):
+        t0 = time.perf_counter()
+        summary = run_pipeline(pd, products, orders)
+        repeat_s.append(time.perf_counter() - t0)
     # Force materialization for cudf.pandas lazy paths.
     if hasattr(summary["top_revenue"], "item"):
         summary["top_revenue"] = float(summary["top_revenue"].item())
-    compute_s = time.perf_counter() - t0
+    compute_s = statistics.median(repeat_s)
     total_s = time.perf_counter() - wall0
 
     # Rough host RSS; VRAM peak is sampled externally via nvidia-smi.
@@ -118,9 +139,16 @@ def main() -> None:
         "products": args.products,
         "seed": args.seed,
         "build_s": round(build_s, 4),
+        "warmup": args.warmup,
+        "repeats": args.repeats,
+        "warmup_s": [round(x, 4) for x in warmup_s],
+        "repeat_s": [round(x, 4) for x in repeat_s],
         "compute_s": round(compute_s, 4),
+        "compute_min_s": round(min(repeat_s), 4),
+        "compute_max_s": round(max(repeat_s), 4),
         "total_s": round(total_s, 4),
         "rss_mib": round(rss_mib, 1) if rss_mib is not None else None,
+        "pandas_is_proxy": pandas_is_proxy,
         "summary": summary,
         "pandas_module": getattr(pd, "__file__", None),
         "cudf_module": None,

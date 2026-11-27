@@ -1,0 +1,80 @@
+[
+  {
+    "pair": 1,
+    "pair_wall_s": 1.065,
+    "calls": [
+      {
+        "scenario": "excel_ingestion",
+        "wall_s": 0.998,
+        "tok_s": 64.27254757792919,
+        "tpot_ms": 15.558742226415093,
+        "ttft_ms": 79.514304,
+        "eval_count": 53,
+        "accept_milli": 10,
+        "len_milli": 1040
+      },
+      {
+        "scenario": "legacy_xls_text_ingestion",
+        "wall_s": 1.063,
+        "tok_s": 131.78097034139128,
+        "tpot_ms": 7.588349041666667,
+        "ttft_ms": 231.777129,
+        "eval_count": 96,
+        "accept_milli": 198,
+        "len_milli": 1792
+      }
+    ]
+  },
+  {
+    "pair": 2,
+    "pair_wall_s": 0.88,
+    "calls": [
+      {
+        "scenario": "excel_ingestion",
+        "wall_s": 0.829,
+        "tok_s": 79.62911127805913,
+        "tpot_ms": 12.558221283018868,
+        "ttft_ms": 59.355772,
+        "eval_count": 53,
+        "accept_milli": 10,
+        "len_milli": 1040
+      },
+      {
+        "scenario": "legacy_xls_text_ingestion",
+        "wall_s": 0.88,
+        "tok_s": 136.22159323225924,
+        "tpot_ms": 7.3409800625,
+        "ttft_ms": 61.119155,
+        "eval_count": 96,
+        "accept_milli": 198,
+        "len_milli": 1792
+      }
+    ]
+  },
+  {
+    "pair": 3,
+    "pair_wall_s": 0.816,
+    "calls": [
+      {
+        "scenario": "excel_ingestion",
+        "wall_s": 0.739,
+        "tok_s": 82.30532693964977,
+        "tpot_ms": 12.149881875,
+        "ttft_ms": 56.65641,
+        "eval_count": 48,
+        "accept_milli": 17,
+        "len_milli": 1068
+      },
+      {
+        "scenario": "legacy_xls_text_ingestion",
+        "wall_s": 0.815,
+        "tok_s": 142.6574654758455,
+        "tpot_ms": 7.009797886597938,
+        "ttft_ms": 52.413445,
+        "eval_count": 97,
+        "accept_milli": 221,
+        "len_milli": 1882
+      }
+    ]
+  }
+]
