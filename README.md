@@ -1,8 +1,8 @@
 # TaskFlow AI
 
-Учебный **RAG / agent** ассистент для Product Owner: локальные LLM, поиск по документам, оценка качества ответов и явные границы доступа.
+Экспериментальный **RAG / agent** ассистент для Product Owner: локальные LLM, поиск по документам, оценка качества ответов и явные границы доступа.
 
-Это не production-система и не «обёртка над ChatGPT». Цель проекта — пройти руками весь контур LLM-приложения и уметь объяснить, **на каком слое** ответ получился хорошим или плохим: ingestion, chunking, retrieval, prompt, модель, evaluator или agent/tools.
+Это не production-система и не «обёртка над ChatGPT». Цель проекта — пройти руками весь контур LLM-приложения и научиться понимать, **на каком слое** ответ получился хорошим или плохим: ingestion, chunking, retrieval, prompt, модель, evaluator или agent/tools.
 
 Репозиторий публичный: [SanteraSan/AI_assistant_Product_Owner](https://github.com/SanteraSan/AI_assistant_Product_Owner).
 
