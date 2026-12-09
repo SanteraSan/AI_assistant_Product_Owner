@@ -284,9 +284,24 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
             await indexing_event_publisher.start()
         except Exception:
             logger.exception("Kafka indexing producer failed to start")
+    # Второй слушатель — отдельное приложение на 127.0.0.1. Маршрут инструмента сюда не вешается.
+    seam_tool_listener = None
     try:
+        from app.services.harness_seam.tool_app import (
+            start_seam_tool_listener,
+            stop_seam_tool_listener,
+        )
+
+        seam_tool_listener = await start_seam_tool_listener(
+            settings=settings,
+            session_factory=db_session_factory,
+            bucket_service=bucket_service,
+            rag_service=rag_service,
+        )
         yield
     finally:
+        if seam_tool_listener is not None:
+            await stop_seam_tool_listener(seam_tool_listener)
         if indexing_event_publisher is not None:
             await indexing_event_publisher.stop()
         await ollama_client.aclose()
