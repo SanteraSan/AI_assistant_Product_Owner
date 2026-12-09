@@ -32,6 +32,7 @@ from app.models.chat import (
 from app.routers.agent import create_agent_router
 from app.routers.buckets import create_bucket_router
 from app.routers.chat import create_chat_router
+from app.routers.harness_documents import create_harness_documents_router
 from app.routers.integrations import create_integrations_router
 from app.services.access_policy import UserContext
 from app.services.agent.orchestrator import AgentOrchestrator
@@ -914,3 +915,4 @@ app.include_router(
         agent_langgraph_enabled=settings.agent_langgraph_enabled,
     )
 )
+app.include_router(create_harness_documents_router(session_factory=db_session_factory))
